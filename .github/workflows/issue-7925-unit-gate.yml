@@ -30,7 +30,7 @@ jobs:
         with:
           java-version: '17'
           distribution: temurin
-      - name: Run pinned Spotless goal without plugin-prefix lookup
-        run: mvn -B -T12C -Pspotless com.diffplug.spotless:spotless-maven-plugin:3.12.0:check
+      - name: Check formatting of both changed Java modules
+        run: mvn -B -Pspotless -pl langchain4j-core,langchain4j-mcp com.diffplug.spotless:spotless-maven-plugin:3.12.0:check
       - name: Confirm formatting did not modify files
         run: git diff --exit-code
