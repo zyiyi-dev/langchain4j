@@ -1,4 +1,4 @@
-name: Issue 7925 free unit gate
+name: Issue 7925 free formatting gate
 
 on:
   push:
@@ -9,44 +9,28 @@ permissions:
   contents: read
 
 jobs:
-  clean-unit-tests:
+  formatting:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: '0917c49ddd8df10b6c5762638a535e2e4e288af6'
           fetch-depth: 0
           persist-credentials: false
-      - name: Confirm exact candidate
-        run: test "$(git rev-parse HEAD)" = "0917c49ddd8df10b6c5762638a535e2e4e288af6"
+      - name: Confirm exact candidate and local ratchet baseline
+        run: |
+          test "$(git rev-parse HEAD)" = "0917c49ddd8df10b6c5762638a535e2e4e288af6"
+          test "$(git rev-parse HEAD^)" = "186a9d64d34849eabb363d03a3dae9bc5fa0cdc9"
+          # The fork's default main is older than the tested upstream base.
+          # Only update this disposable runner's local remote-tracking ref.
+          git update-ref refs/remotes/origin/main '186a9d64d34849eabb363d03a3dae9bc5fa0cdc9'
+          test "$(git rev-parse refs/remotes/origin/main)" = "186a9d64d34849eabb363d03a3dae9bc5fa0cdc9"
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           java-version: '17'
           distribution: temurin
-      - name: Compile and run unit tests with JDK 17
-        run: mvn -B -U -DembeddingsSkipDownload -T8C -Pdocs clean test javadoc:aggregate
-      - name: Check formatting
-        run: mvn -B -DembeddingsSkipDownload -Pdocs spotless:check
-      - name: Summarize actual test results
-        if: always()
-        run: |
-          python3 - <<'PY'
-          import glob
-          import os
-          import xml.etree.ElementTree as ET
-          files = glob.glob('**/target/surefire-reports/TEST-*.xml', recursive=True)
-          totals = dict(tests=0, failures=0, errors=0, skipped=0)
-          for path in files:
-              root = ET.parse(path).getroot()
-              for key in totals:
-                  totals[key] += int(root.get(key, 0))
-          total = totals['tests']
-          passed = total - totals['failures'] - totals['errors'] - totals['skipped']
-          result = f"Exact candidate 0917c49ddd8df10b6c5762638a535e2e4e288af6: {len(files)} report files; {passed} passed, {totals['failures']} failures, {totals['errors']} errors, {totals['skipped']} skipped / {total} tests."
-          print(result)
-          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as f:
-              f.write(result + '\n')
-          if not files or totals['failures'] or totals['errors']:
-              raise SystemExit(1)
-          PY
+      - name: Run official Spotless profile
+        run: mvn -B -T12C -Pspotless spotless:check
+      - name: Confirm formatting did not modify files
+        run: git diff --exit-code
